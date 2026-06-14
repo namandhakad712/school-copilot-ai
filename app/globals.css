@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --color-midnight: #0a0e27;
+  --color-midnight-100: #12163a;
+  --color-midnight-200: #1a1f47;
+  --color-emerald: #00d4aa;
+  --color-emerald-dark: #00a88a;
+  --color-emerald-glow: #00d4aa40;
+  --color-glass: rgba(255, 255, 255, 0.06);
+  --color-glass-border: rgba(255, 255, 255, 0.12);
+  --color-glass-hover: rgba(255, 255, 255, 0.10);
+  --color-surface: rgba(13, 17, 43, 0.85);
+  --animate-pulse-dot: pulse-dot 1.4s ease-in-out infinite;
+}
+
+@layer base {
+  body {
+    @apply bg-midnight text-white antialiased;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
