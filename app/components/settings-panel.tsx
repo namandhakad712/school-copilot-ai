@@ -73,21 +73,33 @@ export function SettingsPanel() {
         {/* Voice Info */}
         <section className="mb-6">
           <label className="text-white/50 text-xs font-medium uppercase tracking-wider mb-3 block">
-            TTS Voice
+            TTS Voice <span className="text-red-400">*required for audio</span>
           </label>
           <div className="rounded-xl bg-glass border border-glass-border p-4">
-            <p className="text-white/40 text-sm leading-relaxed">
-              The API uses a default voice. To use a custom Hindi voice, create one via the{" "}
-              <code className="text-emerald text-xs bg-emerald/10 px-1 py-0.5 rounded">Voices API</code>{" "}
-              (requires a 3&ndash;25s audio sample) and paste its ID below.
+            <p className="text-white/40 text-sm leading-relaxed mb-3">
+              Mistral TTS requires a registered voice. Create one via the{" "}
+              <a
+                href="https://docs.mistral.ai/studio-api/audio/text_to_speech/voices"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald underline underline-offset-2"
+              >
+                Voices API
+              </a>{" "}
+              (3&ndash;25s audio sample) and paste its ID below.
             </p>
             <input
               type="text"
               value={settings.voiceId}
               onChange={(e) => updateSettings({ voiceId: e.target.value })}
-              placeholder="voice-id (leave empty for default)"
-              className="mt-3 w-full rounded-xl bg-midnight border border-glass-border px-4 py-2.5 text-white/70 text-sm placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
+              placeholder="voice-id (paste from Mistral console)"
+              className="w-full rounded-xl bg-midnight border border-glass-border px-4 py-2.5 text-white/70 text-sm placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
             />
+            {!settings.voiceId && (
+              <p className="mt-2 text-yellow-400/60 text-xs">
+                ⚠ No voice configured — responses will be text-only without audio playback.
+              </p>
+            )}
           </div>
         </section>
       </div>

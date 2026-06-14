@@ -223,27 +223,24 @@ export async function POST(request: NextRequest) {
 
     const t2 = Date.now();
 
-    const cleanTts = prepareTtsText(parsed.audio_speech);
+    let audioBase64: string | null = null;
+    let ttsMs = 0;
 
-    const speechParams: {
-      model: string;
-      input: string;
-      responseFormat?: "mp3" | "wav" | "pcm" | "flac" | "opus";
-      voiceId?: string;
-    } = {
-      model: "voxtral-mini-tts-2603",
-      input: cleanTts,
-      responseFormat: "mp3",
-    };
-    if (selectedVoice) speechParams.voiceId = selectedVoice;
-
-    const speechResponse = await client.audio.speech.complete(speechParams);
-
-    const ttsMs = Date.now() - t2;
-
-    const audioBase64 = "audioData" in speechResponse
-      ? (speechResponse as { audioData: string }).audioData
-      : null;
+    if (selectedVoice) {
+      const cleanTts = prepareTtsText(parsed.audio_speech);
+      const speechResponse = await client.audio.speech.complete({
+        model: "voxtral-mini-tts-2603",
+        input: cleanTts,
+        voiceId: selectedVoice,
+        responseFormat: "mp3",
+      });
+      ttsMs = Date.now() - t2;
+      audioBase64 = "audioData" in speechResponse
+        ? (speechResponse as { audioData: string }).audioData
+        : null;
+    } else {
+      console.warn("TTS skipped: no voice_id configured. Set a custom voice in Settings.");
+    }
 
     const elapsed = Date.now() - st;
 
