@@ -227,19 +227,23 @@ export async function POST(request: NextRequest) {
     let ttsMs = 0;
 
     if (selectedVoice) {
-      const cleanTts = prepareTtsText(parsed.audio_speech);
-      const speechResponse = await client.audio.speech.complete({
-        model: "voxtral-mini-tts-2603",
-        input: cleanTts,
-        voiceId: selectedVoice,
-        responseFormat: "mp3",
-      });
-      ttsMs = Date.now() - t2;
-      audioBase64 = "audioData" in speechResponse
-        ? (speechResponse as { audioData: string }).audioData
-        : null;
-    } else {
-      console.warn("TTS skipped: no voice_id configured. Set a custom voice in Settings.");
+      try {
+        const cleanTts = prepareTtsText(parsed.audio_speech);
+        const speechResponse = await client.audio.speech.complete({
+          model: "voxtral-mini-tts-2603",
+          input: cleanTts,
+          voiceId: selectedVoice,
+          responseFormat: "mp3",
+        });
+        ttsMs = Date.now() - t2;
+        audioBase64 = "audioData" in speechResponse
+          ? (speechResponse as { audioData: string }).audioData
+          : null;
+      } catch (ttsError) {
+        console.warn("TTS failed, returning text-only response", {
+          error: ttsError instanceof Error ? ttsError.message : String(ttsError),
+        });
+      }
     }
 
     const elapsed = Date.now() - st;

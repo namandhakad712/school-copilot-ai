@@ -34,6 +34,29 @@ interface SendRequestParams {
   history: string[];
 }
 
+async function parseResponse(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text();
+
+  if (!text) {
+    throw new ApiError(
+      res.ok ? "Empty response from server" : `Server error (${res.status})`,
+      res.status,
+    );
+  }
+
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    const snippet = text.slice(0, 120).replace(/\s+/g, " ").trim();
+    throw new ApiError(
+      res.ok
+        ? `Invalid server response: ${snippet}`
+        : `Server error (${res.status}): ${snippet}`,
+      res.status,
+    );
+  }
+}
+
 export async function sendAssistantRequest(
   params: SendRequestParams,
   signal?: AbortSignal,
@@ -66,13 +89,17 @@ export async function sendAssistantRequest(
     signal,
   });
 
-  const data = await res.json();
+  const data = await parseResponse(res);
 
-  if (!res.ok || data.error) {
+  if (data.error) {
     throw new ApiError(
-      (data.error as string) || `Server error (${res.status})`,
+      String(data.error) || `Server error (${res.status})`,
       res.status,
     );
+  }
+
+  if (!res.ok) {
+    throw new ApiError(`Server error (${res.status})`, res.status);
   }
 
   const result = assistantResponseSchema.safeParse(data);
@@ -80,5 +107,5 @@ export async function sendAssistantRequest(
     throw new ApiError("Invalid response format from server", 500);
   }
 
-  return data as ApiResponse;
+  return data as unknown as ApiResponse;
 }
