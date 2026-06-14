@@ -1,53 +1,10 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import type { AssistantResponse, ConnectionStatus } from "@/lib/types";
 import { QuizPanel } from "./quiz-panel";
+import { VisualRenderer } from "./visual-renderer";
 import SpotlightCard from "@/app/reactbits/spotlight-card";
-
-const VISUAL_CUE_EMOJIS: Record<string, string> = {
-  photosynthesis: "🌱",
-  leaf: "🍃",
-  sunlight: "☀️",
-  water: "💧",
-  electricity: "⚡",
-  circuit: "🔌",
-  magnet: "🧲",
-  cell: "🔬",
-  atom: "⚛️",
-  molecule: "🧪",
-  chemical: "🧪",
-  reaction: "⚗️",
-  triangle: "📐",
-  circle: "⭕",
-  graph: "📊",
-  equation: "➕",
-  number: "🔢",
-  fraction: "½",
-  light: "💡",
-  mirror: "🪞",
-  lens: "🔍",
-  sound: "🔊",
-  wave: "🌊",
-  force: "💪",
-  motion: "🏃",
-  gravity: "⬇️",
-  heart: "❤️",
-  brain: "🧠",
-  plant: "🌿",
-  animal: "🐾",
-  food: "🍎",
-  earth: "🌍",
-  space: "🚀",
-  clock: "⏰",
-  default: "📚",
-};
-
-function getVisualEmoji(cue: string): string {
-  const lower = cue.toLowerCase();
-  const key = Object.keys(VISUAL_CUE_EMOJIS).find((k) => lower.includes(k));
-  return key ? VISUAL_CUE_EMOJIS[key] : VISUAL_CUE_EMOJIS.default;
-}
 
 export function VisualPanel({
   response,
@@ -137,17 +94,19 @@ export function VisualPanel({
   }
 
   return (
-    <SpotlightCard className="p-8 flex items-center justify-center min-h-[300px]">
-      <div className="text-center max-w-md">
-        <div className="text-8xl mb-6 select-none">
-          {response.screen_data
-            ? getVisualEmoji(response.screen_data.visual_cue)
-            : VISUAL_CUE_EMOJIS.default}
+    <SpotlightCard className="p-4 flex items-center justify-center min-h-[300px]">
+      {response.screen_data ? (
+        <VisualRenderer
+          title={response.screen_data.title}
+          visualCue={response.screen_data.visual_cue}
+          points={response.screen_data.points}
+        />
+      ) : (
+        <div className="text-center">
+          <div className="text-6xl mb-4 opacity-40">📚</div>
+          <p className="text-white/30 text-lg italic">{response.audio_speech}</p>
         </div>
-        <p className="text-white/50 text-xl italic leading-relaxed">
-          {response.screen_data?.visual_cue}
-        </p>
-      </div>
+      )}
     </SpotlightCard>
   );
 }
