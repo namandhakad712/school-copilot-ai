@@ -9,18 +9,27 @@ export function AudioCaptureBar({
   onCapture,
   status,
   onStatusChange,
+  onTextSubmit,
 }: {
   onCapture: (blob: Blob, transcript: string) => void;
   status: ConnectionStatus;
   onStatusChange?: (s: ConnectionStatus) => void;
+  onTextSubmit?: (text: string) => void;
 }) {
   const [recording, setRecording] = useState(false);
   const [micError, setMicError] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+  const [audioLevel, setAudioLevel] = useState(0);
+  const [showTextInput, setShowTextInput] = useState(false);
+  const [textInput, setTextInput] = useState("");
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -29,14 +38,48 @@ export function AudioCaptureBar({
     }
   }, []);
 
+  const stopLevelMeter = useCallback(() => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+    analyserRef.current = null;
+    setAudioLevel(0);
+  }, []);
+
+  const startLevelMeter = useCallback((stream: MediaStream) => {
+    const ctx = new AudioContext();
+    audioCtxRef.current = ctx;
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    analyserRef.current = analyser;
+
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      analyser.getByteFrequencyData(data);
+      const avg = data.reduce((s, v) => s + v, 0) / data.length;
+      setAudioLevel(Math.min(avg / 128, 1));
+      animFrameRef.current = requestAnimationFrame(tick);
+    };
+    animFrameRef.current = requestAnimationFrame(tick);
+  }, []);
+
   const cleanup = useCallback(() => {
     clearTimer();
+    stopLevelMeter();
     setRecordingTime(0);
+    setAudioLevel(0);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-  }, [clearTimer]);
+  }, [clearTimer, stopLevelMeter]);
 
   const startRecording = useCallback(async () => {
     setMicError(false);
@@ -49,6 +92,7 @@ export function AudioCaptureBar({
         },
       });
       streamRef.current = stream;
+      startLevelMeter(stream);
 
       const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
@@ -80,7 +124,7 @@ export function AudioCaptureBar({
       setRecording(false);
       cleanup();
     }
-  }, [onCapture, onStatusChange, cleanup]);
+  }, [onCapture, onStatusChange, cleanup, startLevelMeter]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
@@ -94,24 +138,50 @@ export function AudioCaptureBar({
     return () => cleanup();
   }, [cleanup]);
 
-  const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
   const disabled = status === "processing" || status === "speaking";
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (recording) stopRecording();
+        else if (!disabled) startRecording();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [recording, disabled, startRecording, stopRecording]);
+
+  useEffect(() => {
+    if (showTextInput && inputRef.current) inputRef.current.focus();
+  }, [showTextInput]);
+
+  const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
+
+  const handleTextSubmit = () => {
+    const t = textInput.trim();
+    if (!t) return;
+    onTextSubmit?.(t);
+    setTextInput("");
+    setShowTextInput(false);
+  };
 
   const micButton = (
     <button
       onClick={recording ? stopRecording : startRecording}
       disabled={disabled}
       aria-label={recording ? "Stop recording" : "Start recording"}
-      className={`w-16 h-16 rounded-full flex items-center justify-center transition-all duration-200 ${
+      className={`w-20 h-20 rounded-full flex items-center justify-center transition-all duration-200 ${
         recording
-          ? "bg-red-500 shadow-[0_0_24px_rgba(239,68,68,0.5)] animate-pulse cursor-pointer"
+          ? "bg-red-500 shadow-[0_0_32px_rgba(239,68,68,0.5)] animate-pulse cursor-pointer"
           : disabled
           ? "bg-white/10 cursor-not-allowed opacity-50"
           : "bg-white/10 hover:bg-white/20 border border-glass-border cursor-pointer hover:scale-105 active:scale-95"
       }`}
     >
       <svg
-        className={`w-7 h-7 ${recording ? "text-white" : "text-white/60"}`}
+        className={`w-8 h-8 ${recording ? "text-white" : "text-white/60"}`}
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"
@@ -127,13 +197,30 @@ export function AudioCaptureBar({
   );
 
   return (
-    <div className="mt-3 shrink-0 flex flex-col items-center gap-2">
+    <div className="mt-3 shrink-0 flex flex-col items-center gap-3">
       <div className="flex items-center gap-6">
         {recording && (
-          <span className="text-white/50 font-mono text-base tabular-nums">
+          <span className="text-white/50 font-mono text-lg tabular-nums">
             {formatTime(recordingTime)}
           </span>
         )}
+
+        {/* Audio level waveform bars */}
+        {recording && (
+          <div className="flex items-end gap-[3px] h-8">
+            {Array.from({ length: 24 }).map((_, i) => {
+              const barHeight = audioLevel * 32 * (0.3 + 0.7 * Math.sin(i * 0.8 + recordingTime * 5));
+              return (
+                <div
+                  key={i}
+                  className="w-[3px] rounded-full bg-emerald/60 transition-all duration-75"
+                  style={{ height: `${Math.max(2, barHeight)}px` }}
+                />
+              );
+            })}
+          </div>
+        )}
+
         {recording ? (
           <BorderGlow
             glowColor="0 82 50"
@@ -147,6 +234,7 @@ export function AudioCaptureBar({
             {micButton}
           </ClickSpark>
         )}
+
         {recording && (
           <div className="flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
@@ -155,9 +243,43 @@ export function AudioCaptureBar({
           </div>
         )}
       </div>
+
+      <div className="flex items-center gap-3 text-sm">
+        <span className="text-white/30">{recording ? "Space to stop" : disabled ? "Processing..." : "Space to record"}</span>
+        {!recording && !disabled && (
+          <button
+            onClick={() => setShowTextInput(!showTextInput)}
+            className="text-white/30 hover:text-white/50 underline underline-offset-2 transition-colors"
+          >
+            {showTextInput ? "Hide" : "Type instead"}
+          </button>
+        )}
+      </div>
+
+      {showTextInput && (
+        <div className="flex items-center gap-2 w-full max-w-lg">
+          <input
+            ref={inputRef}
+            type="text"
+            value={textInput}
+            onChange={(e) => setTextInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") handleTextSubmit(); }}
+            placeholder="Type your question (e.g. Samjhao photosynthesis)..."
+            className="flex-1 rounded-xl bg-glass border border-glass-border px-4 py-3 text-white/80 text-lg placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
+          />
+          <button
+            onClick={handleTextSubmit}
+            disabled={!textInput.trim()}
+            className="px-5 py-3 rounded-xl bg-emerald text-midnight font-bold text-lg hover:brightness-110 transition-all disabled:opacity-30"
+          >
+            Ask
+          </button>
+        </div>
+      )}
+
       {micError && (
         <p className="text-red-400 text-sm text-center">
-          Microphone access denied. Allow microphone permissions and try again.
+          Microphone access denied. Allow mic permissions or type your question instead.
         </p>
       )}
     </div>
