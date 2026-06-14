@@ -63,3 +63,18 @@ export interface PipelineLog {
   inputTokens?: number;
   outputTokens?: number;
 }
+
+export type TtsVoiceId =
+  | "hi_female"
+  | "hi_male"
+  | "casual_female"
+  | "casual_male"
+  | "cheerful_female"
+  | "neutral_female"
+  | "neutral_male";
+
+export interface AppSettings {
+  voiceId: TtsVoiceId;
+  classLevel: string;
+  subject: "auto" | "Science" | "Mathematics";
+}

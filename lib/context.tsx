@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
-import type { AssistantResponse, ConnectionStatus, QuizResult } from "./types";
+import type { AssistantResponse, ConnectionStatus, QuizResult, AppSettings } from "./types";
 
 interface AppState {
   status: ConnectionStatus;
@@ -11,6 +11,8 @@ interface AppState {
   errorMessage: string | null;
   quizResult: QuizResult;
   inputHistory: string[];
+  settings: AppSettings;
+  settingsOpen: boolean;
 }
 
 interface AppContextValue extends AppState {
@@ -22,8 +24,16 @@ interface AppContextValue extends AppState {
   addQuizAnswer: (wasCorrect: boolean) => void;
   resetQuiz: () => void;
   addToHistory: (input: string) => void;
+  updateSettings: (patch: Partial<AppSettings>) => void;
+  setSettingsOpen: (open: boolean) => void;
   reset: () => void;
 }
+
+const defaultSettings: AppSettings = {
+  voiceId: "hi_female",
+  classLevel: "",
+  subject: "auto",
+};
 
 const initialState: AppState = {
   status: "idle",
@@ -33,6 +43,8 @@ const initialState: AppState = {
   errorMessage: null,
   quizResult: { total: 0, correct: 0 },
   inputHistory: [],
+  settings: defaultSettings,
+  settingsOpen: false,
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -45,6 +57,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(initialState.errorMessage);
   const [quizResult, setQuizResult] = useState<QuizResult>(initialState.quizResult);
   const [inputHistory, setInputHistory] = useState<string[]>(initialState.inputHistory);
+  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const addQuizAnswer = useCallback((wasCorrect: boolean) => {
     setQuizResult((prev) => ({
@@ -61,6 +75,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setInputHistory((prev) => [input, ...prev].slice(0, 20));
   }, []);
 
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
   const reset = useCallback(() => {
     setStatus(initialState.status);
     setResponse(initialState.response);
@@ -73,9 +91,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider
       value={{
         status, response, transcript, audioUrl, errorMessage,
-        quizResult, inputHistory,
+        quizResult, inputHistory, settings, settingsOpen,
         setStatus, setResponse, setTranscript, setAudioUrl, setErrorMessage,
-        addQuizAnswer, resetQuiz, addToHistory, reset,
+        addQuizAnswer, resetQuiz, addToHistory,
+        updateSettings, setSettingsOpen, reset,
       }}
     >
       {children}

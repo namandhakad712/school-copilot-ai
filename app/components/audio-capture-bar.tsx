@@ -2,6 +2,8 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { ConnectionStatus } from "@/lib/types";
+import ClickSpark from "@/app/reactbits/click-spark";
+import BorderGlow from "@/app/reactbits/border-glow";
 
 export function AudioCaptureBar({
   onCapture,
@@ -95,6 +97,35 @@ export function AudioCaptureBar({
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
   const disabled = status === "processing" || status === "speaking";
 
+  const micButton = (
+    <button
+      onClick={recording ? stopRecording : startRecording}
+      disabled={disabled}
+      aria-label={recording ? "Stop recording" : "Start recording"}
+      className={`w-16 h-16 rounded-full flex items-center justify-center transition-all duration-200 ${
+        recording
+          ? "bg-red-500 shadow-[0_0_24px_rgba(239,68,68,0.5)] animate-pulse cursor-pointer"
+          : disabled
+          ? "bg-white/10 cursor-not-allowed opacity-50"
+          : "bg-white/10 hover:bg-white/20 border border-glass-border cursor-pointer hover:scale-105 active:scale-95"
+      }`}
+    >
+      <svg
+        className={`w-7 h-7 ${recording ? "text-white" : "text-white/60"}`}
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={2}
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"
+        />
+      </svg>
+    </button>
+  );
+
   return (
     <div className="mt-3 shrink-0 flex flex-col items-center gap-2">
       <div className="flex items-center gap-6">
@@ -103,32 +134,19 @@ export function AudioCaptureBar({
             {formatTime(recordingTime)}
           </span>
         )}
-        <button
-          onClick={recording ? stopRecording : startRecording}
-          disabled={disabled}
-          aria-label={recording ? "Stop recording" : "Start recording"}
-          className={`w-16 h-16 rounded-full flex items-center justify-center transition-all duration-200 ${
-            recording
-              ? "bg-red-500 shadow-[0_0_24px_rgba(239,68,68,0.5)] animate-pulse cursor-pointer"
-              : disabled
-              ? "bg-white/10 cursor-not-allowed opacity-50"
-              : "bg-white/10 hover:bg-white/20 border border-glass-border cursor-pointer hover:scale-105 active:scale-95"
-          }`}
-        >
-          <svg
-            className={`w-7 h-7 ${recording ? "text-white" : "text-white/60"}`}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
+        {recording ? (
+          <BorderGlow
+            glowColor="0 82 50"
+            glowIntensity={1.2}
+            colors={["#ef4444", "#dc2626", "#b91c1c"]}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"
-            />
-          </svg>
-        </button>
+            {micButton}
+          </BorderGlow>
+        ) : (
+          <ClickSpark sparkColor="#00d4aa" sparkSize={10} sparkRadius={24} sparkCount={8}>
+            {micButton}
+          </ClickSpark>
+        )}
         {recording && (
           <div className="flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />

@@ -2,6 +2,8 @@
 
 import { useState, useCallback } from "react";
 import type { AssistantResponse } from "@/lib/types";
+import SpotlightCard from "@/app/reactbits/spotlight-card";
+import CountUp from "@/app/reactbits/count-up";
 
 export function QuizPanel({
   quiz,
@@ -43,11 +45,13 @@ export function QuizPanel({
     const total = quiz.questions.length;
     const pct = Math.round((score / total) * 100);
     return (
-      <div className="rounded-2xl bg-glass border border-glass-border backdrop-blur-md p-8 flex flex-col items-center justify-center min-h-[300px]">
+      <SpotlightCard className="p-8 flex flex-col items-center justify-center min-h-[300px]">
         <div className="text-6xl mb-4">{pct >= 70 ? "🎉" : "💪"}</div>
         <h2 className="text-3xl font-bold mb-2">Quiz Complete!</h2>
         <p className="text-white/60 text-xl mb-6">
-          Score: {score}/{total} ({pct}%)
+          Score:{" "}
+          <CountUp to={score} from={0} duration={2} separator="" className="inline" />
+          /{total} ({pct}%)
         </p>
         <p className="text-white/40 text-lg text-center max-w-sm">
           {pct >= 80
@@ -68,12 +72,12 @@ export function QuizPanel({
         >
           Try Again
         </button>
-      </div>
+      </SpotlightCard>
     );
   }
 
   return (
-    <div className="rounded-2xl bg-glass border border-glass-border backdrop-blur-md p-8 flex flex-col min-h-[300px]">
+    <SpotlightCard className="p-8 flex flex-col min-h-[300px]">
       <div className="flex items-center justify-between mb-6">
         <span className="text-emerald font-semibold text-lg flex items-center gap-3">
           Quiz: {quiz.topic}
@@ -139,6 +143,6 @@ export function QuizPanel({
           </button>
         )}
       </div>
-    </div>
+    </SpotlightCard>
   );
 }

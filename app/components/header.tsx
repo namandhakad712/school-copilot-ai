@@ -1,6 +1,7 @@
 "use client";
 
 import type { ConnectionStatus, AssistantResponse } from "@/lib/types";
+import BlurText from "@/app/reactbits/blur-text";
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {
   idle: "Ready",
@@ -31,9 +32,14 @@ export function Header({
     <header className="flex items-center justify-between shrink-0">
       <div className="flex items-center gap-3 min-w-0">
         <div className="w-3 h-3 rounded-full bg-emerald shadow-[0_0_12px_#00d4aa] shrink-0" />
-        <span className="text-white/80 text-lg font-semibold tracking-tight whitespace-nowrap">
-          Classroom Co-Pilot
-        </span>
+        <BlurText
+          text="Classroom Co-Pilot"
+          delay={150}
+          animateBy="words"
+          direction="top"
+          className="text-white/80 text-lg font-semibold tracking-tight whitespace-nowrap"
+          stepDuration={0.35}
+        />
         {topic && (
           <>
             <span className="text-white/20 text-lg shrink-0">|</span>

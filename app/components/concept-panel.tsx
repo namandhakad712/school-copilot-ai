@@ -1,13 +1,14 @@
 "use client";
 
 import type { AssistantResponse } from "@/lib/types";
+import SpotlightCard from "@/app/reactbits/spotlight-card";
 
 export function ConceptPanel({ response }: { response: AssistantResponse | null }) {
   const isQuiz = response?.mode === "QUIZ";
 
   if (!response) {
     return (
-      <div className="rounded-2xl bg-glass border border-glass-border backdrop-blur-md p-8 flex items-center justify-center min-h-[300px]">
+      <SpotlightCard className="p-8 flex items-center justify-center min-h-[300px]">
         <div className="text-center">
           <div className="text-5xl mb-4 opacity-40">📖</div>
           <p className="text-white/30 text-xl">
@@ -17,25 +18,25 @@ export function ConceptPanel({ response }: { response: AssistantResponse | null 
             &ldquo;Samjhao photosynthesis&rdquo; or &ldquo;Quiz on sound&rdquo;
           </p>
         </div>
-      </div>
+      </SpotlightCard>
     );
   }
 
   if (isQuiz) {
     return (
-      <div className="rounded-2xl bg-glass border border-glass-border backdrop-blur-md p-8 flex items-center justify-center min-h-[300px]">
+      <SpotlightCard className="p-8 flex items-center justify-center min-h-[300px]">
         <div className="text-center">
           <div className="text-5xl mb-4">📝</div>
           <p className="text-white/40 text-xl">
             Quiz mode active — answer on the right panel
           </p>
         </div>
-      </div>
+      </SpotlightCard>
     );
   }
 
   return (
-    <div className="rounded-2xl bg-glass border border-glass-border backdrop-blur-md p-8 overflow-y-auto max-h-[calc(100vh-320px)] no-scrollbar">
+    <SpotlightCard className="p-8 overflow-y-auto max-h-[calc(100vh-320px)] no-scrollbar">
       <h2 className="text-4xl font-bold mb-6 leading-tight tracking-tight">
         {response.screen_data?.title}
       </h2>
@@ -47,6 +48,6 @@ export function ConceptPanel({ response }: { response: AssistantResponse | null 
           </li>
         ))}
       </ul>
-    </div>
+    </SpotlightCard>
   );
 }

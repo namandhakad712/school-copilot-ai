@@ -1,8 +1,10 @@
 "use client";
 
+import SpotlightCard from "@/app/reactbits/spotlight-card";
+
 export function TranscriptLog({ text }: { text: string }) {
   return (
-    <div className="mt-4 rounded-xl bg-glass border border-glass-border backdrop-blur-md p-4 shrink-0">
+    <SpotlightCard className="p-4 mt-4 shrink-0">
       <div className="flex items-center gap-2 mb-1">
         <span className="text-white/40 text-xs font-medium uppercase tracking-wider">
           Transcript
@@ -18,6 +20,6 @@ export function TranscriptLog({ text }: { text: string }) {
           ? `"${text}"`
           : "Your speech will appear here after recording..."}
       </p>
-    </div>
+    </SpotlightCard>
   );
 }
