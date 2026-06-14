@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "@mistralai/mistralai": "^2.2.5",
+    "motion": "^12.10.5",
     "next": "^15.3.1",
+    "ogl": "^1.0.11",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zod": "^4.4.3"
@@ -19,6 +21,7 @@
     "@types/node": "^22.15.3",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",
+    "eslint": "^10.5.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.6",
     "typescript": "^5.8.3"

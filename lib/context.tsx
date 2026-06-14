@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from "react";
 import type { AssistantResponse, ConnectionStatus, QuizResult, AppSettings } from "./types";
 
 interface AppState {
@@ -27,10 +34,11 @@ interface AppContextValue extends AppState {
   updateSettings: (patch: Partial<AppSettings>) => void;
   setSettingsOpen: (open: boolean) => void;
   reset: () => void;
+  newSession: () => void;
 }
 
 const defaultSettings: AppSettings = {
-  voiceId: "hi_female",
+  voiceId: "",
   classLevel: "",
   subject: "auto",
 };
@@ -87,16 +95,64 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setErrorMessage(initialState.errorMessage);
   }, []);
 
+  const newSession = useCallback(() => {
+    reset();
+    resetQuiz();
+    setInputHistory([]);
+    const prevUrl = audioUrl;
+    if (prevUrl) URL.revokeObjectURL(prevUrl);
+  }, [reset, resetQuiz, audioUrl]);
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      status,
+      response,
+      transcript,
+      audioUrl,
+      errorMessage,
+      quizResult,
+      inputHistory,
+      settings,
+      settingsOpen,
+      setStatus,
+      setResponse,
+      setTranscript,
+      setAudioUrl,
+      setErrorMessage,
+      addQuizAnswer,
+      resetQuiz,
+      addToHistory,
+      updateSettings,
+      setSettingsOpen,
+      reset,
+      newSession,
+    }),
+    [
+      status,
+      response,
+      transcript,
+      audioUrl,
+      errorMessage,
+      quizResult,
+      inputHistory,
+      settings,
+      settingsOpen,
+      setStatus,
+      setResponse,
+      setTranscript,
+      setAudioUrl,
+      setErrorMessage,
+      addQuizAnswer,
+      resetQuiz,
+      addToHistory,
+      updateSettings,
+      setSettingsOpen,
+      reset,
+    ],
+  );
+
   return (
-    <AppContext.Provider
-      value={{
-        status, response, transcript, audioUrl, errorMessage,
-        quizResult, inputHistory, settings, settingsOpen,
-        setStatus, setResponse, setTranscript, setAudioUrl, setErrorMessage,
-        addQuizAnswer, resetQuiz, addToHistory,
-        updateSettings, setSettingsOpen, reset,
-      }}
-    >
+    <AppContext.Provider value={value}>
       {children}
     </AppContext.Provider>
   );

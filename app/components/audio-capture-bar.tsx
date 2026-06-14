@@ -7,11 +7,15 @@ import BorderGlow from "@/app/reactbits/border-glow";
 
 export function AudioCaptureBar({
   onCapture,
+  onImageSelect,
+  selectedImage,
   status,
   onStatusChange,
   onTextSubmit,
 }: {
   onCapture: (blob: Blob, transcript: string) => void;
+  onImageSelect?: (blob: Blob | null) => void;
+  selectedImage?: Blob | null;
   status: ConnectionStatus;
   onStatusChange?: (s: ConnectionStatus) => void;
   onTextSubmit?: (text: string) => void;
@@ -30,6 +34,16 @@ export function AudioCaptureBar({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImageSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) onImageSelect?.(file);
+      e.target.value = "";
+    },
+    [onImageSelect],
+  );
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -196,8 +210,32 @@ export function AudioCaptureBar({
     </button>
   );
 
+  const selectedImageUrl = selectedImage ? URL.createObjectURL(selectedImage) : null;
+
   return (
     <div className="mt-3 shrink-0 flex flex-col items-center gap-3">
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleImageSelect}
+      />
+      {selectedImageUrl && (
+        <div className="relative">
+          <img
+            src={selectedImageUrl}
+            alt="Uploaded"
+            className="h-24 w-auto rounded-xl border border-glass-border object-cover"
+          />
+          <button
+            onClick={() => onImageSelect?.(null)}
+            className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 text-white text-xs flex items-center justify-center hover:brightness-110 transition-all"
+          >
+            &times;
+          </button>
+        </div>
+      )}
       <div className="flex items-center gap-6">
         {recording && (
           <span className="text-white/50 font-mono text-lg tabular-nums">
@@ -233,6 +271,19 @@ export function AudioCaptureBar({
           <ClickSpark sparkColor="#00d4aa" sparkSize={10} sparkRadius={24} sparkCount={8}>
             {micButton}
           </ClickSpark>
+        )}
+
+        {!recording && !disabled && (
+          <button
+            onClick={() => imageInputRef.current?.click()}
+            disabled={disabled}
+            className="w-10 h-10 rounded-full bg-glass border border-glass-border hover:bg-glass-hover flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+            aria-label="Upload image"
+          >
+            <svg className="w-5 h-5 text-white/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          </button>
         )}
 
         {recording && (

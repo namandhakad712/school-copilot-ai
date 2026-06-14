@@ -22,9 +22,11 @@ const STATUS_COLORS: Record<ConnectionStatus, string> = {
 export function Header({
   status,
   response,
+  onNewSession,
 }: {
   status: ConnectionStatus;
   response: AssistantResponse | null;
+  onNewSession?: () => void;
 }) {
   const topic = response?.screen_data?.title ?? response?.quiz_data?.topic ?? null;
 
@@ -56,6 +58,14 @@ export function Header({
             <span className="w-2 h-2 rounded-full bg-emerald animate-pulse [animation-delay:200ms]" />
             <span className="w-2 h-2 rounded-full bg-emerald animate-pulse [animation-delay:400ms]" />
           </span>
+        )}
+        {onNewSession && status === "idle" && (
+          <button
+            onClick={onNewSession}
+            className="text-xs font-medium text-white/30 hover:text-white/60 transition-colors mr-2 underline underline-offset-2"
+          >
+            New Session
+          </button>
         )}
         <span className={`text-sm font-medium ${STATUS_COLORS[status]}`}>
           {STATUS_LABELS[status]}

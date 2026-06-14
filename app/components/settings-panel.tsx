@@ -1,7 +1,6 @@
 "use client";
 
 import { useAppContext } from "@/lib/context";
-import type { TtsVoiceId } from "@/lib/types";
 
 const CLASSES = ["", "6", "7", "8", "9", "10"];
 const SUBJECTS = [
@@ -84,8 +83,8 @@ export function SettingsPanel() {
             </p>
             <input
               type="text"
-              value={settings.voiceId === "hi_female" ? "" : settings.voiceId}
-              onChange={(e) => updateSettings({ voiceId: (e.target.value || "hi_female") as TtsVoiceId })}
+              value={settings.voiceId}
+              onChange={(e) => updateSettings({ voiceId: e.target.value })}
               placeholder="voice-id (leave empty for default)"
               className="mt-3 w-full rounded-xl bg-midnight border border-glass-border px-4 py-2.5 text-white/70 text-sm placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
             />

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useRef, useEffect } from "react";
 import { AppProvider, useAppContext } from "@/lib/context";
+import { sendAssistantRequest, ApiError } from "@/lib/api-service";
 import { base64ToBlob } from "@/lib/utils";
 import { Header } from "./components/header";
 import { ConceptPanel } from "./components/concept-panel";
@@ -47,72 +48,82 @@ function ProcessingSkeleton() {
   );
 }
 
+const TIMEOUT_MS = 30000;
+
 function Dashboard() {
   const {
     status, response, transcript, audioUrl, errorMessage,
     quizResult, settings, settingsOpen, inputHistory,
     setStatus, setResponse, setTranscript, setAudioUrl, setErrorMessage,
     setSettingsOpen,
-    addQuizAnswer, addToHistory,
+    resetQuiz, addQuizAnswer, addToHistory, newSession,
   } = useAppContext();
 
   const [pipelineTiming, setPipelineTiming] = useState<Record<string, number> | null>(null);
+  const [selectedImage, setSelectedImage] = useState<Blob | null>(null);
+  const previousAudioUrlRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const sendText = useCallback(async (text: string) => {
+  const playAudio = useCallback((base64: string) => {
+    if (previousAudioUrlRef.current) {
+      URL.revokeObjectURL(previousAudioUrlRef.current);
+    }
+    const blob = base64ToBlob(base64, "audio/mpeg");
+    const url = URL.createObjectURL(blob);
+    previousAudioUrlRef.current = url;
+    setAudioUrl(url);
+    const audio = new Audio(url);
+    audio.onended = () => setStatus("idle");
+    audio.play().catch(() => setStatus("idle"));
+  }, [setAudioUrl, setStatus]);
+
+  const executeRequest = useCallback(async (input: { text?: string; audio?: Blob; image?: Blob }) => {
+    if (abortRef.current) abortRef.current.abort();
+    abortRef.current = new AbortController();
+    const signal = abortRef.current.signal;
+    const timeoutId = setTimeout(() => abortRef.current?.abort(), TIMEOUT_MS);
+
     setStatus("processing");
     setErrorMessage(null);
-    setTranscript(text);
-    addToHistory(text);
+    setPipelineTiming(null);
+    resetQuiz();
 
     try {
-      const formData = new FormData();
-      formData.append("text", text);
-      formData.append("voice", settings.voiceId);
-      if (settings.classLevel) formData.append("class", settings.classLevel);
-      if (inputHistory.length > 0) {
-        const history = inputHistory.slice(0, 6).map((h) => ({ role: "user" as const, content: h }));
-        formData.append("history", JSON.stringify(history));
-      }
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
-
-      const res = await fetch("/api/assistant", {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      });
+      const image = input.image ?? selectedImage ?? undefined;
+      const data = await sendAssistantRequest(
+        {
+          ...input,
+          image,
+          voice: settings.voiceId,
+          classLevel: settings.classLevel,
+          history: inputHistory,
+        },
+        signal,
+      );
 
       clearTimeout(timeoutId);
-      const data: Record<string, unknown> = await res.json();
-
-      if (!res.ok || data.error) {
-        throw new Error((data.error as string) || `Server error (${res.status})`);
-      }
-
-      setResponse(data as never);
-      setPipelineTiming(null);
+      setResponse(data);
       setStatus("speaking");
+      setSelectedImage(null);
+
+      if (data.timing_ms) setPipelineTiming(data.timing_ms);
 
       if (data.transcript) {
-        setTranscript(data.transcript as string);
-        addToHistory(data.transcript as string);
+        setTranscript(data.transcript);
+        addToHistory(data.transcript);
       }
 
-      const base64 = data.audio_base64 as string | undefined;
-      if (base64) {
-        const blob = base64ToBlob(base64, "audio/mpeg");
-        const url = URL.createObjectURL(blob);
-        setAudioUrl(url);
-        const audio = new Audio(url);
-        audio.onended = () => setStatus("idle");
-        audio.play().catch(() => setStatus("idle"));
+      if (data.audio_base64) {
+        playAudio(data.audio_base64);
       } else {
         setTimeout(() => setStatus("idle"), 2000);
       }
     } catch (err) {
+      clearTimeout(timeoutId);
       if (err instanceof DOMException && err.name === "AbortError") {
         setErrorMessage("Request timed out. Please try again.");
+      } else if (err instanceof ApiError) {
+        setErrorMessage(err.message);
       } else {
         const msg = err instanceof Error ? err.message : "Something went wrong";
         setErrorMessage(msg);
@@ -120,74 +131,31 @@ function Dashboard() {
       setStatus("error");
       setTimeout(() => setStatus("idle"), 4000);
     }
-  }, [setStatus, setResponse, setTranscript, setAudioUrl, setErrorMessage, addToHistory, settings, inputHistory]);
+  }, [settings, inputHistory, selectedImage, setStatus, setResponse, setTranscript, setErrorMessage, setPipelineTiming, resetQuiz, addToHistory, playAudio]);
+
+  useEffect(() => {
+    return () => {
+      if (previousAudioUrlRef.current) {
+        URL.revokeObjectURL(previousAudioUrlRef.current);
+      }
+      if (abortRef.current) abortRef.current.abort();
+    };
+  }, []);
+
+  const sendText = useCallback(
+    (text: string) => {
+      addToHistory(text);
+      setTranscript(text);
+      executeRequest({ text });
+    },
+    [executeRequest, addToHistory, setTranscript],
+  );
 
   const handleAudioCapture = useCallback(
-    async (audioBlob: Blob, _interimTranscript: string) => {
-      setStatus("processing");
-      setErrorMessage(null);
-      setPipelineTiming(null);
-
-      try {
-        const formData = new FormData();
-        formData.append("audio", audioBlob, "recording.webm");
-        formData.append("voice", settings.voiceId);
-        if (settings.classLevel) formData.append("class", settings.classLevel);
-        if (inputHistory.length > 0) {
-          const history = inputHistory.slice(0, 6).map((h) => ({ role: "user" as const, content: h }));
-          formData.append("history", JSON.stringify(history));
-        }
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
-
-        const res = await fetch("/api/assistant", {
-          method: "POST",
-          body: formData,
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeoutId);
-        const data: Record<string, unknown> = await res.json();
-
-        if (!res.ok || data.error) {
-          throw new Error((data.error as string) || `Server error (${res.status})`);
-        }
-
-        setResponse(data as never);
-        setStatus("speaking");
-
-        const timing = data.timing_ms as Record<string, number> | undefined;
-        if (timing) setPipelineTiming(timing);
-
-        if (data.transcript) {
-          setTranscript(data.transcript as string);
-          addToHistory(data.transcript as string);
-        }
-
-        const base64 = data.audio_base64 as string | undefined;
-        if (base64) {
-          const blob = base64ToBlob(base64, "audio/mpeg");
-          const url = URL.createObjectURL(blob);
-          setAudioUrl(url);
-          const audio = new Audio(url);
-          audio.onended = () => setStatus("idle");
-          audio.play().catch(() => setStatus("idle"));
-        } else {
-          setTimeout(() => setStatus("idle"), 2000);
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          setErrorMessage("Request timed out. Please try again.");
-        } else {
-          const msg = err instanceof Error ? err.message : "Something went wrong";
-          setErrorMessage(msg);
-        }
-        setStatus("error");
-        setTimeout(() => setStatus("idle"), 4000);
-      }
+    (audioBlob: Blob, _interimTranscript: string) => {
+      executeRequest({ audio: audioBlob });
     },
-    [setStatus, setResponse, setTranscript, setAudioUrl, setErrorMessage, addToHistory, settings, inputHistory]
+    [executeRequest],
   );
 
   return (
@@ -203,7 +171,7 @@ function Dashboard() {
       <div className="fixed inset-0 z-[1] bg-midnight/60" />
       <div className="relative z-10 min-h-screen p-4 sm:p-6 flex flex-col gap-0">
         <div className="flex items-start justify-between shrink-0">
-          <Header status={status} response={response} />
+          <Header status={status} response={response} onNewSession={newSession} />
           <button
             onClick={() => setSettingsOpen(true)}
             className="p-2 rounded-xl border border-glass-border bg-glass hover:bg-glass-hover transition-all ml-4 shrink-0"
@@ -238,6 +206,8 @@ function Dashboard() {
         <TranscriptLog text={transcript} />
         <AudioCaptureBar
           onCapture={handleAudioCapture}
+          onImageSelect={setSelectedImage}
+          selectedImage={selectedImage}
           status={status}
           onStatusChange={setStatus}
           onTextSubmit={sendText}

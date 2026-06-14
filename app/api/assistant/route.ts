@@ -1,8 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Mistral } from "@mistralai/mistralai";
 import { assistantResponseSchema } from "@/lib/schemas";
 import { retrieveCurriculumContext, formatCurriculumContext } from "@/lib/rag";
+import { getMistralClient } from "@/lib/mistral";
 import type { AssistantResponse } from "@/lib/types";
+
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 10;
+
+const ipRequests = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = ipRequests.get(ip);
+  if (!entry || now > entry.resetAt) {
+    ipRequests.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT_MAX_REQUESTS) return false;
+  entry.count++;
+  return true;
+}
+
+function prepareTtsText(text: string): string {
+  return text
+    .replace(/\d+/g, (d) => {
+      const num = Number(d);
+      if (num === 0) return "zero";
+      if (num >= 1000) return d;
+      const ones = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+      ];
+      const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+      if (num < 20) return ones[num];
+      const t = Math.floor(num / 10);
+      const o = num % 10;
+      return `${tens[t]}${o ? `-${ones[o]}` : ""}`;
+    })
+    .replace(/[*_#`~\[\]()<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 function buildSystemPrompt(classLevel: string): string {
   const classHint = classLevel
@@ -28,13 +65,23 @@ Rules:
 
 export async function POST(request: NextRequest) {
   const st = Date.now();
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    ?? request.headers.get("x-real-ip")
+    ?? "127.0.0.1";
+
+  if (!checkRateLimit(ip)) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded. Please wait before sending another request." },
+      { status: 429 },
+    );
+  }
 
   try {
     const apiKey = process.env.MISTRAL_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
         { error: "MISTRAL_API_KEY not configured. Set it in .env.local" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -42,15 +89,24 @@ export async function POST(request: NextRequest) {
     const selectedVoice = formData.get("voice") as string | null;
     const classLevel = (formData.get("class") as string) || "";
     const directText = formData.get("text") as string | null;
+    const imageFile = formData.get("image") as File | null;
     const historyRaw = formData.get("history") as string | null;
     const conversationHistory: { role: "user" | "assistant"; content: string }[] = historyRaw
       ? JSON.parse(historyRaw)
       : [];
 
-    const client = new Mistral({ apiKey });
+    const client = getMistralClient();
 
     let transcribedText: string;
     let sttMs = 0;
+
+    let imageBase64: string | null = null;
+    if (imageFile && imageFile.size > 0) {
+      const imageBytes = new Uint8Array(await imageFile.arrayBuffer());
+      const binary = Array.from(imageBytes).map((b) => String.fromCharCode(b)).join("");
+      const mime = imageFile.type || "image/jpeg";
+      imageBase64 = `data:${mime};base64,${btoa(binary)}`;
+    }
 
     if (directText) {
       transcribedText = directText;
@@ -59,14 +115,14 @@ export async function POST(request: NextRequest) {
       if (!audioFile) {
         return NextResponse.json(
           { error: "No audio file provided. Send a 'audio' field with the recording." },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
       if (audioFile.size === 0) {
         return NextResponse.json(
           { error: "Empty audio recording. Please record again." },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
@@ -88,7 +144,7 @@ export async function POST(request: NextRequest) {
       if (!transcribedText) {
         return NextResponse.json(
           { error: "No speech detected. Please speak clearly into the microphone." },
-          { status: 400 }
+          { status: 400 },
         );
       }
     }
@@ -96,9 +152,16 @@ export async function POST(request: NextRequest) {
     const curriculumMatches = retrieveCurriculumContext(transcribedText);
     const curriculumContext = formatCurriculumContext(curriculumMatches);
 
-    const systemPrompt = buildSystemPrompt(classLevel);
+    const visionHint = imageBase64
+      ? "\n\nThe teacher also uploaded an image. Analyze it carefully and incorporate its content into your explanation."
+      : "";
 
-    const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
+    const systemPrompt = buildSystemPrompt(classLevel) + visionHint;
+
+    const messages: (
+      | { role: "system" | "assistant"; content: string }
+      | { role: "user"; content: string | Array<{ type: "text"; text: string } | { type: "image_url"; imageUrl: string }> }
+    )[] = [
       { role: "system", content: systemPrompt },
       ...conversationHistory.map((m) => ({
         role: m.role as "user" | "assistant",
@@ -106,11 +169,21 @@ export async function POST(request: NextRequest) {
       })),
     ];
 
-    const userContent = curriculumContext
+    const baseText = curriculumContext
       ? `Teacher said: "${transcribedText}"\n\nUseful curriculum reference:\n${curriculumContext}`
       : `Teacher said: "${transcribedText}"`;
 
-    messages.push({ role: "user", content: userContent });
+    if (imageBase64) {
+      messages.push({
+        role: "user",
+        content: [
+          { type: "text", text: baseText },
+          { type: "image_url", imageUrl: imageBase64 } as never,
+        ],
+      } as never);
+    } else {
+      messages.push({ role: "user", content: baseText });
+    }
 
     const t1 = Date.now();
 
@@ -124,7 +197,6 @@ export async function POST(request: NextRequest) {
       presencePenalty: 0.1,
       frequencyPenalty: 0.1,
       safePrompt: true,
-      randomSeed: 42,
     });
 
     const llmMs = Date.now() - t1;
@@ -137,13 +209,21 @@ export async function POST(request: NextRequest) {
         : null);
 
     if (!parsed) {
+      console.error("LLM parse failure", {
+        transcribedText,
+        choice: typeof choice?.content === "string"
+          ? choice.content.slice(0, 500)
+          : null,
+      });
       return NextResponse.json(
         { error: "Failed to parse assistant response. Please try again." },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
     const t2 = Date.now();
+
+    const cleanTts = prepareTtsText(parsed.audio_speech);
 
     const speechParams: {
       model: string;
@@ -152,7 +232,7 @@ export async function POST(request: NextRequest) {
       voiceId?: string;
     } = {
       model: "voxtral-mini-tts-2603",
-      input: parsed.audio_speech,
+      input: cleanTts,
       responseFormat: "mp3",
     };
     if (selectedVoice) speechParams.voiceId = selectedVoice;
@@ -166,6 +246,15 @@ export async function POST(request: NextRequest) {
       : null;
 
     const elapsed = Date.now() - st;
+
+    console.log("Pipeline complete", {
+      sttMs,
+      llmMs,
+      ttsMs,
+      totalMs: elapsed,
+      mode: parsed.mode,
+      transcript: transcribedText.slice(0, 100),
+    });
 
     return NextResponse.json({
       ...parsed,
@@ -183,10 +272,10 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    console.error("Assistant API error:", message);
+    console.error("Assistant API error", { message });
     return NextResponse.json(
       { error: `Server error: ${message}` },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
