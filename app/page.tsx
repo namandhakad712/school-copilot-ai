@@ -213,13 +213,7 @@ function Dashboard() {
           onTextSubmit={sendText}
         />
         {audioUrl && <AudioPlayback url={audioUrl} />}
-        {!audioUrl && !settings.voiceId && status === "idle" && response && (
-          <div className="mt-2 text-center shrink-0">
-            <span className="text-yellow-400/40 text-xs">
-              Configure a voice in Settings for audio playback
-            </span>
-          </div>
-        )}
+        
         {quizResult.total > 0 && status === "idle" && (
           <div className="mt-2 text-center shrink-0">
             <span className="text-white/30 text-lg">

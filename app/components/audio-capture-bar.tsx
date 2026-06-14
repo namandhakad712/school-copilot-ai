@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import type { ConnectionStatus } from "@/lib/types";
 import ClickSpark from "@/app/reactbits/click-spark";
 import BorderGlow from "@/app/reactbits/border-glow";
+import { OnScreenKeyboard } from "./on-screen-keyboard";
 
 export function AudioCaptureBar({
   onCapture,
@@ -24,8 +25,8 @@ export function AudioCaptureBar({
   const [micError, setMicError] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
-  const [showTextInput, setShowTextInput] = useState(false);
   const [textInput, setTextInput] = useState("");
+  const [inputFocused, setInputFocused] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -167,10 +168,6 @@ export function AudioCaptureBar({
     return () => window.removeEventListener("keydown", handler);
   }, [recording, disabled, startRecording, stopRecording]);
 
-  useEffect(() => {
-    if (showTextInput && inputRef.current) inputRef.current.focus();
-  }, [showTextInput]);
-
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
   const handleTextSubmit = () => {
@@ -178,7 +175,23 @@ export function AudioCaptureBar({
     if (!t) return;
     onTextSubmit?.(t);
     setTextInput("");
-    setShowTextInput(false);
+  };
+
+  const handleKeyboardKey = (char: string) => {
+    setTextInput((prev) => prev + char);
+    if (inputRef.current) inputRef.current.focus();
+  };
+
+  const handleKeyboardEnter = () => {
+    handleTextSubmit();
+  };
+
+  const handleKeyboardSpace = () => {
+    setTextInput((prev) => prev + " ");
+  };
+
+  const handleKeyboardBackspace = () => {
+    setTextInput((prev) => prev.slice(0, -1));
   };
 
   const micButton = (
@@ -236,6 +249,7 @@ export function AudioCaptureBar({
           </button>
         </div>
       )}
+
       <div className="flex items-center gap-6">
         {recording && (
           <span className="text-white/50 font-mono text-lg tabular-nums">
@@ -243,7 +257,6 @@ export function AudioCaptureBar({
           </span>
         )}
 
-        {/* Audio level waveform bars */}
         {recording && (
           <div className="flex items-end gap-[3px] h-8">
             {Array.from({ length: 24 }).map((_, i) => {
@@ -296,41 +309,43 @@ export function AudioCaptureBar({
       </div>
 
       <div className="flex items-center gap-3 text-sm">
-        <span className="text-white/30">{recording ? "Space to stop" : disabled ? "Processing..." : "Space to record"}</span>
-        {!recording && !disabled && (
-          <button
-            onClick={() => setShowTextInput(!showTextInput)}
-            className="text-white/30 hover:text-white/50 underline underline-offset-2 transition-colors"
-          >
-            {showTextInput ? "Hide" : "Type instead"}
-          </button>
-        )}
+        <span className="text-white/30">{recording ? "Space to stop" : disabled ? "Processing..." : "Hold Space to record"}</span>
       </div>
 
-      {showTextInput && (
-        <div className="flex items-center gap-2 w-full max-w-lg">
-          <input
-            ref={inputRef}
-            type="text"
-            value={textInput}
-            onChange={(e) => setTextInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") handleTextSubmit(); }}
-            placeholder="Type your question (e.g. Samjhao photosynthesis)..."
-            className="flex-1 rounded-xl bg-glass border border-glass-border px-4 py-3 text-white/80 text-lg placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
-          />
-          <button
-            onClick={handleTextSubmit}
-            disabled={!textInput.trim()}
-            className="px-5 py-3 rounded-xl bg-emerald text-midnight font-bold text-lg hover:brightness-110 transition-all disabled:opacity-30"
-          >
-            Ask
-          </button>
-        </div>
-      )}
+      {/* Text input — always visible */}
+      <div className="flex items-center gap-2 w-full max-w-xl">
+        <input
+          ref={inputRef}
+          type="text"
+          value={textInput}
+          onChange={(e) => setTextInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") handleTextSubmit(); }}
+          onFocus={() => setInputFocused(true)}
+          onBlur={() => setInputFocused(false)}
+          placeholder="Type your question (e.g. Samjhao photosynthesis)..."
+          className="flex-1 rounded-xl bg-glass border border-glass-border px-4 py-3 text-white/80 text-lg placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
+        />
+        <button
+          onClick={handleTextSubmit}
+          disabled={!textInput.trim() || recording}
+          className="px-5 py-3 rounded-xl bg-emerald text-midnight font-bold text-lg hover:brightness-110 transition-all disabled:opacity-30"
+        >
+          Ask
+        </button>
+      </div>
+
+      {/* On-screen keyboard */}
+      <OnScreenKeyboard
+        onKey={handleKeyboardKey}
+        onBackspace={handleKeyboardBackspace}
+        onEnter={handleKeyboardEnter}
+        onSpace={handleKeyboardSpace}
+        inputFocused={inputFocused}
+      />
 
       {micError && (
         <p className="text-red-400 text-sm text-center">
-          Microphone access denied. Allow mic permissions or type your question instead.
+          Microphone access denied. Type your question instead.
         </p>
       )}
     </div>

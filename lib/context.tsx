@@ -38,7 +38,7 @@ interface AppContextValue extends AppState {
 }
 
 const defaultSettings: AppSettings = {
-  voiceId: "",
+  voiceId: "en_paul_neutral",
   classLevel: "",
   subject: "auto",
 };
