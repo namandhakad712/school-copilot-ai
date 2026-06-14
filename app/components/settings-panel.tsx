@@ -3,16 +3,6 @@
 import { useAppContext } from "@/lib/context";
 import type { TtsVoiceId } from "@/lib/types";
 
-const VOICES: { id: TtsVoiceId; label: string; lang: string }[] = [
-  { id: "hi_female", label: "Hindi Female", lang: "हिन्दी" },
-  { id: "hi_male", label: "Hindi Male", lang: "हिन्दी" },
-  { id: "casual_female", label: "Casual Female", lang: "English" },
-  { id: "casual_male", label: "Casual Male", lang: "English" },
-  { id: "cheerful_female", label: "Cheerful Female", lang: "English" },
-  { id: "neutral_female", label: "Neutral Female", lang: "English" },
-  { id: "neutral_male", label: "Neutral Male", lang: "English" },
-];
-
 const CLASSES = ["", "6", "7", "8", "9", "10"];
 const SUBJECTS = [
   { id: "auto" as const, label: "Auto-detect" },
@@ -37,28 +27,7 @@ export function SettingsPanel() {
           </button>
         </div>
 
-        <section className="mb-6">
-          <label className="text-white/50 text-xs font-medium uppercase tracking-wider mb-3 block">
-            TTS Voice
-          </label>
-          <div className="grid grid-cols-1 gap-2">
-            {VOICES.map((v) => (
-              <button
-                key={v.id}
-                onClick={() => updateSettings({ voiceId: v.id })}
-                className={`text-left px-4 py-3 rounded-xl border transition-all ${
-                  settings.voiceId === v.id
-                    ? "border-emerald bg-emerald/10 text-white"
-                    : "border-glass-border bg-glass hover:bg-glass-hover text-white/60"
-                }`}
-              >
-                <span className="font-medium">{v.label}</span>
-                <span className="text-xs ml-2 opacity-50">{v.lang}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
+        {/* Class Level */}
         <section className="mb-6">
           <label className="text-white/50 text-xs font-medium uppercase tracking-wider mb-3 block">
             Class Level
@@ -80,6 +49,7 @@ export function SettingsPanel() {
           </div>
         </section>
 
+        {/* Subject Focus */}
         <section className="mb-6">
           <label className="text-white/50 text-xs font-medium uppercase tracking-wider mb-3 block">
             Subject Focus
@@ -98,6 +68,27 @@ export function SettingsPanel() {
                 {s.label}
               </button>
             ))}
+          </div>
+        </section>
+
+        {/* Voice Info */}
+        <section className="mb-6">
+          <label className="text-white/50 text-xs font-medium uppercase tracking-wider mb-3 block">
+            TTS Voice
+          </label>
+          <div className="rounded-xl bg-glass border border-glass-border p-4">
+            <p className="text-white/40 text-sm leading-relaxed">
+              The API uses a default voice. To use a custom Hindi voice, create one via the{" "}
+              <code className="text-emerald text-xs bg-emerald/10 px-1 py-0.5 rounded">Voices API</code>{" "}
+              (requires a 3&ndash;25s audio sample) and paste its ID below.
+            </p>
+            <input
+              type="text"
+              value={settings.voiceId === "hi_female" ? "" : settings.voiceId}
+              onChange={(e) => updateSettings({ voiceId: (e.target.value || "hi_female") as TtsVoiceId })}
+              placeholder="voice-id (leave empty for default)"
+              className="mt-3 w-full rounded-xl bg-midnight border border-glass-border px-4 py-2.5 text-white/70 text-sm placeholder:text-white/20 outline-none focus:border-emerald/50 transition-colors"
+            />
           </div>
         </section>
       </div>

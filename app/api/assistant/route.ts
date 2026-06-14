@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     }
 
     const formData = await request.formData();
-    const selectedVoice = (formData.get("voice") as string) || "hi_female";
+    const selectedVoice = formData.get("voice") as string | null;
     const classLevel = (formData.get("class") as string) || "";
     const directText = formData.get("text") as string | null;
     const historyRaw = formData.get("history") as string | null;
@@ -145,12 +145,19 @@ export async function POST(request: NextRequest) {
 
     const t2 = Date.now();
 
-    const speechResponse = await client.audio.speech.complete({
+    const speechParams: {
+      model: string;
+      input: string;
+      responseFormat?: "mp3" | "wav" | "pcm" | "flac" | "opus";
+      voiceId?: string;
+    } = {
       model: "voxtral-mini-tts-2603",
       input: parsed.audio_speech,
-      voiceId: selectedVoice,
       responseFormat: "mp3",
-    });
+    };
+    if (selectedVoice) speechParams.voiceId = selectedVoice;
+
+    const speechResponse = await client.audio.speech.complete(speechParams);
 
     const ttsMs = Date.now() - t2;
 
