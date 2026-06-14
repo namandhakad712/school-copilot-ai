@@ -6,6 +6,30 @@ import ClickSpark from "@/app/reactbits/click-spark";
 import BorderGlow from "@/app/reactbits/border-glow";
 import { OnScreenKeyboard } from "./on-screen-keyboard";
 
+interface SpeechRecognitionEvent {
+  resultIndex: number;
+  results: SpeechRecognitionResult[];
+}
+
+interface SpeechRecognitionResult {
+  isFinal: boolean;
+  [index: number]: SpeechRecognitionAlternative;
+}
+
+interface SpeechRecognitionAlternative {
+  transcript: string;
+}
+
+interface SpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 export function AudioCaptureBar({
   onCapture,
   onImageSelect,
@@ -25,6 +49,7 @@ export function AudioCaptureBar({
   const [micError, setMicError] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [liveTranscript, setLiveTranscript] = useState("");
   const [textInput, setTextInput] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -34,6 +59,8 @@ export function AudioCaptureBar({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
+  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const liveTranscriptRef = useRef("");
   const inputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,19 +112,31 @@ export function AudioCaptureBar({
     animFrameRef.current = requestAnimationFrame(tick);
   }, []);
 
+  const stopRecognition = useCallback(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.onresult = null;
+      recognitionRef.current.onerror = null;
+      try { recognitionRef.current.stop(); } catch { }
+      recognitionRef.current = null;
+    }
+  }, []);
+
   const cleanup = useCallback(() => {
     clearTimer();
+    stopRecognition();
     stopLevelMeter();
     setRecordingTime(0);
     setAudioLevel(0);
+    setLiveTranscript("");
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-  }, [clearTimer, stopLevelMeter]);
+  }, [clearTimer, stopRecognition, stopLevelMeter]);
 
   const startRecording = useCallback(async () => {
     setMicError(false);
+    setLiveTranscript("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -108,6 +147,28 @@ export function AudioCaptureBar({
       });
       streamRef.current = stream;
       startLevelMeter(stream);
+
+      const W = window as unknown as { SpeechRecognition?: new () => SpeechRecognition; webkitSpeechRecognition?: new () => SpeechRecognition };
+      const SR = W.SpeechRecognition || W.webkitSpeechRecognition;
+      if (SR) {
+        const rec = new SR();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = "hi-IN";
+        rec.onresult = (event: SpeechRecognitionEvent) => {
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const r = event.results[i];
+            if (r.isFinal) continue;
+            interim += r[0].transcript;
+          }
+          liveTranscriptRef.current = interim;
+          setLiveTranscript(interim);
+        };
+        rec.onerror = () => { };
+        rec.start();
+        recognitionRef.current = rec;
+      }
 
       const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
@@ -122,9 +183,10 @@ export function AudioCaptureBar({
       };
 
       recorder.onstop = () => {
+        const finalText = liveTranscriptRef.current || "Processing speech...";
         const blob = new Blob(chunksRef.current, { type: mime });
         cleanup();
-        onCapture(blob, "Processing speech...");
+        onCapture(blob, finalText);
       };
 
       recorder.start();
@@ -307,6 +369,21 @@ export function AudioCaptureBar({
           </div>
         )}
       </div>
+
+      {recording && liveTranscript && (
+        <div className="w-full max-w-xl mx-auto text-center">
+          <p className="text-emerald/70 text-base leading-relaxed animate-in fade-in slide-in-from-bottom-2 duration-200">
+            {liveTranscript}
+            <span className="inline-block w-0.5 h-5 bg-emerald/60 ml-0.5 animate-pulse align-middle" />
+          </p>
+        </div>
+      )}
+
+      {recording && !liveTranscript && (
+        <div className="w-full max-w-xl mx-auto text-center">
+          <p className="text-white/20 text-sm">Listening<span className="animate-pulse">...</span></p>
+        </div>
+      )}
 
       <div className="flex items-center gap-3 text-sm">
         <span className="text-white/30">{recording ? "Space to stop" : disabled ? "Processing..." : "Hold Space to record"}</span>
