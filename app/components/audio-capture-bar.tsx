@@ -37,6 +37,7 @@ export function AudioCaptureBar({
   status,
   onStatusChange,
   onTextSubmit,
+  onAudioLevel,
 }: {
   onCapture: (blob: Blob, transcript: string) => void;
   onImageSelect?: (blob: Blob | null) => void;
@@ -44,12 +45,14 @@ export function AudioCaptureBar({
   status: ConnectionStatus;
   onStatusChange?: (s: ConnectionStatus) => void;
   onTextSubmit?: (text: string) => void;
+  onAudioLevel?: (level: number) => void;
 }) {
   const [recording, setRecording] = useState(false);
   const [micError, setMicError] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
   const [liveTranscript, setLiveTranscript] = useState("");
+  const [latestWords, setLatestWords] = useState("");
   const [textInput, setTextInput] = useState("");
   const [inputFocused, setInputFocused] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -60,7 +63,8 @@ export function AudioCaptureBar({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
-  const liveTranscriptRef = useRef("");
+  const finalTranscriptRef = useRef("");
+  const latestWordsRef = useRef("");
   const inputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
@@ -106,7 +110,9 @@ export function AudioCaptureBar({
     const tick = () => {
       analyser.getByteFrequencyData(data);
       const avg = data.reduce((s, v) => s + v, 0) / data.length;
-      setAudioLevel(Math.min(avg / 128, 1));
+      const level = Math.min(avg / 128, 1);
+      setAudioLevel(level);
+      onAudioLevel?.(level);
       animFrameRef.current = requestAnimationFrame(tick);
     };
     animFrameRef.current = requestAnimationFrame(tick);
@@ -128,6 +134,9 @@ export function AudioCaptureBar({
     setRecordingTime(0);
     setAudioLevel(0);
     setLiveTranscript("");
+    setLatestWords("");
+    finalTranscriptRef.current = "";
+    latestWordsRef.current = "";
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -137,6 +146,9 @@ export function AudioCaptureBar({
   const startRecording = useCallback(async () => {
     setMicError(false);
     setLiveTranscript("");
+    setLatestWords("");
+    finalTranscriptRef.current = "";
+    latestWordsRef.current = "";
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -156,14 +168,20 @@ export function AudioCaptureBar({
         rec.interimResults = true;
         rec.lang = "hi-IN";
         rec.onresult = (event: SpeechRecognitionEvent) => {
-          let interim = "";
+          let runningFinal = finalTranscriptRef.current;
+          let latest = "";
           for (let i = event.resultIndex; i < event.results.length; i++) {
             const r = event.results[i];
-            if (r.isFinal) continue;
-            interim += r[0].transcript;
+            if (r.isFinal) {
+              runningFinal += r[0].transcript + " ";
+            } else {
+              latest = r[0].transcript;
+            }
           }
-          liveTranscriptRef.current = interim;
-          setLiveTranscript(interim);
+          finalTranscriptRef.current = runningFinal;
+          latestWordsRef.current = latest;
+          setLiveTranscript(runningFinal);
+          setLatestWords(latest);
         };
         rec.onerror = () => { };
         rec.start();
@@ -183,10 +201,10 @@ export function AudioCaptureBar({
       };
 
       recorder.onstop = () => {
-        const finalText = liveTranscriptRef.current || "Processing speech...";
+        const full = (finalTranscriptRef.current + latestWordsRef.current).trim() || "Processing speech...";
         const blob = new Blob(chunksRef.current, { type: mime });
         cleanup();
-        onCapture(blob, finalText);
+        onCapture(blob, full);
       };
 
       recorder.start();
@@ -237,6 +255,7 @@ export function AudioCaptureBar({
     if (!t) return;
     onTextSubmit?.(t);
     setTextInput("");
+    setInputFocused(false);
   };
 
   const handleKeyboardKey = (char: string) => {
@@ -370,16 +389,21 @@ export function AudioCaptureBar({
         )}
       </div>
 
-      {recording && liveTranscript && (
-        <div className="w-full max-w-xl mx-auto text-center">
-          <p className="text-emerald/70 text-base leading-relaxed animate-in fade-in slide-in-from-bottom-2 duration-200">
-            {liveTranscript}
-            <span className="inline-block w-0.5 h-5 bg-emerald/60 ml-0.5 animate-pulse align-middle" />
+      {recording && (liveTranscript || latestWords) && (
+        <div className="w-full max-w-xl mx-auto text-center px-4">
+          <p className="text-base leading-relaxed">
+            <span className="text-white/70">{liveTranscript}</span>
+            {latestWords && (
+              <span className="text-emerald font-semibold bg-emerald/10 px-1 rounded">
+                {latestWords}
+              </span>
+            )}
+            <span className="inline-block w-0.5 h-5 bg-emerald ml-0.5 animate-pulse align-middle" />
           </p>
         </div>
       )}
 
-      {recording && !liveTranscript && (
+      {recording && !liveTranscript && !latestWords && (
         <div className="w-full max-w-xl mx-auto text-center">
           <p className="text-white/20 text-sm">Listening<span className="animate-pulse">...</span></p>
         </div>

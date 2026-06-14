@@ -53,9 +53,9 @@ const TIMEOUT_MS = 30000;
 function Dashboard() {
   const {
     status, response, transcript, audioUrl, errorMessage,
-    quizResult, settings, settingsOpen, inputHistory,
+    quizResult, settings, settingsOpen, inputHistory, audioLevel,
     setStatus, setResponse, setTranscript, setAudioUrl, setErrorMessage,
-    setSettingsOpen,
+    setSettingsOpen, setAudioLevel,
     resetQuiz, addQuizAnswer, addToHistory, newSession,
   } = useAppContext();
 
@@ -192,7 +192,7 @@ function Dashboard() {
           ) : (
             <>
               <ConceptPanel response={response} />
-              <VisualPanel response={response} onQuizAnswer={addQuizAnswer} />
+              <VisualPanel response={response} onQuizAnswer={addQuizAnswer} status={status} audioLevel={audioLevel} />
             </>
           )}
         </main>
@@ -211,6 +211,7 @@ function Dashboard() {
           status={status}
           onStatusChange={setStatus}
           onTextSubmit={sendText}
+          onAudioLevel={setAudioLevel}
         />
         {audioUrl && <AudioPlayback url={audioUrl} />}
         

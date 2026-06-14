@@ -6,6 +6,7 @@ import {
   useState,
   useCallback,
   useMemo,
+  useEffect,
   type ReactNode,
 } from "react";
 import type { AssistantResponse, ConnectionStatus, QuizResult, AppSettings } from "./types";
@@ -20,6 +21,7 @@ interface AppState {
   inputHistory: string[];
   settings: AppSettings;
   settingsOpen: boolean;
+  audioLevel: number;
 }
 
 interface AppContextValue extends AppState {
@@ -33,6 +35,7 @@ interface AppContextValue extends AppState {
   addToHistory: (input: string) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   setSettingsOpen: (open: boolean) => void;
+  setAudioLevel: (level: number) => void;
   reset: () => void;
   newSession: () => void;
 }
@@ -42,6 +45,15 @@ const defaultSettings: AppSettings = {
   classLevel: "",
   subject: "auto",
 };
+
+function loadSettings(): AppSettings {
+  if (typeof window === "undefined") return defaultSettings;
+  try {
+    const raw = localStorage.getItem("copilot_settings");
+    if (raw) return { ...defaultSettings, ...JSON.parse(raw) };
+  } catch { }
+  return defaultSettings;
+}
 
 const initialState: AppState = {
   status: "idle",
@@ -53,6 +65,7 @@ const initialState: AppState = {
   inputHistory: [],
   settings: defaultSettings,
   settingsOpen: false,
+  audioLevel: 0,
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -65,8 +78,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(initialState.errorMessage);
   const [quizResult, setQuizResult] = useState<QuizResult>(initialState.quizResult);
   const [inputHistory, setInputHistory] = useState<string[]>(initialState.inputHistory);
-  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
+
+  useEffect(() => {
+    try { localStorage.setItem("copilot_settings", JSON.stringify(settings)); } catch { }
+  }, [settings]);
 
   const addQuizAnswer = useCallback((wasCorrect: boolean) => {
     setQuizResult((prev) => ({
@@ -114,6 +132,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       inputHistory,
       settings,
       settingsOpen,
+      audioLevel,
       setStatus,
       setResponse,
       setTranscript,
@@ -124,6 +143,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addToHistory,
       updateSettings,
       setSettingsOpen,
+      setAudioLevel,
       reset,
       newSession,
     }),
@@ -137,6 +157,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       inputHistory,
       settings,
       settingsOpen,
+      audioLevel,
       setStatus,
       setResponse,
       setTranscript,
@@ -147,6 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addToHistory,
       updateSettings,
       setSettingsOpen,
+      setAudioLevel,
       reset,
     ],
   );
